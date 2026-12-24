@@ -1,0 +1,61 @@
+[
+  {"name": "JobwebUganda",
+   "feeds": ["https://jobwebuganda.com/feed/?post_type=job_listing"],
+   "pages": ["https://jobwebuganda.com/"],
+   "link_pattern": "^/jobs/(?!page/)[^/]+/?$"},
+
+  {"name": "BrighterMonday Uganda",
+   "pages": ["https://www.brightermonday.co.ug/jobs", "https://www.brightermonday.co.ug/jobs?page=2"],
+   "link_pattern": "^/listings/[^/]+/?$"},
+
+  {"name": "Fuzu Uganda",
+   "pages": ["https://www.fuzu.com/uganda/job"],
+   "link_pattern": "^/uganda/jobs/[^/]+/?$"},
+
+  {"name": "Great Uganda Jobs",
+   "pages": ["https://www.greatugandajobs.com/"],
+   "link_pattern": "^/jobs/job-detail/job-"},
+
+  {"name": "The Ugandan Jobline",
+   "pages": ["https://theugandanjobline.com/"],
+   "link_pattern": "^/20\\d\\d/\\d\\d/[^/]+\\.html$",
+   "note": "Returned 403 to the old script. If it still refuses, ask the site for permission or a feed."},
+
+  {"name": "Public Service Commission",
+   "type": "table",
+   "pages": ["https://www.psc.go.ug/Jobs", "https://psc.go.ug/Jobs"],
+   "note": "Table pages are alternatives: the first one that loads is used.",
+   "company": "Uganda Public Service"},
+
+  {"name": "ReliefWeb Uganda (NGOs)",
+   "type": "reliefweb"},
+
+  {"name": "UNjobs Uganda",
+   "pages": ["https://unjobs.org/countries/uganda"],
+   "link_pattern": "^/vacancies/\\d+",
+   "require_uganda": true,
+   "note": "Skipped automatically if robots.txt disallows the bot."},
+
+  {"name": "The New Vision JOBMart",
+   "pages": ["https://jobs.co.ug/"],
+   "link_pattern": "/(job|jobs|listing|vacancy)/[^/]+",
+   "require_uganda": false,
+   "note": "Page structure not verified."},
+
+  {"name": "JobHunter Ug",
+   "pages": ["https://jobhunter-ug.com/"],
+   "link_pattern": "/(job|jobs|listing|vacancy)/[^/]+",
+   "note": "Page structure not verified."},
+
+  {"name": "Careerjet Uganda", "enabled": false,
+   "pages": ["https://careerjet.ug/"], "link_pattern": "/jobad/",
+   "note": "Connection timed out in your log."},
+
+  {"name": "Ugandajob.com", "enabled": false,
+   "pages": ["https://ugandajob.com/"], "link_pattern": "/job",
+   "note": "Returned 403 in your log."},
+
+  {"name": "Government of Uganda HCM Portal", "enabled": false,
+   "pages": ["https://hcm.go.ug/"], "link_pattern": "(job|vacanc)",
+   "note": "Connection timed out in your log."}
+]
