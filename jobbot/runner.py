@@ -16,14 +16,15 @@ log = logging.getLogger("jobbot")
 
 
 def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
-        dry_run: bool = False, reliefweb_appname: str = "", pause=(3.0, 8.0)) -> int:
+        dry_run: bool = False, reliefweb_appname: str = "", pause=(3.0, 8.0), mark_seen: bool = False, stats: dict | None = None) -> int:
     """Returns a process exit code."""
-    if not dry_run:
+    if not (dry_run or mark_seen):
         try:
             waha.check()  # fail fast, before scraping anything
         except Fatal as exc:
             log.error("%s", exc)
             return 1
+    stats = {} if stats is None else stats
 
     enabled = [s for s in sources if s.get("enabled", True)]
     random.shuffle(enabled)
@@ -34,9 +35,15 @@ def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
         fresh = [j for j in jobs if not store.seen(j)]
         report.append((source["name"], len(jobs), len(fresh), status))
         batches.append([(source, j) for j in fresh])
+    stats["sources"] = sorted(report)
 
     # Round-robin so one large site cannot use the whole post limit.
     queue = [item for group in zip_longest(*batches) for item in group if item]
+    if mark_seen:
+        for _, job in queue:
+            store.save(job, "seen")
+        log.info("Marked %d current job(s) as seen; nothing posted.", len(queue))
+        return 0
     posted = failures = streak = 0
     for source, job in queue:
         if posted >= limit:
@@ -87,6 +94,7 @@ def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
             log.error("Posting stopped after 3 failures in a row")
             break
 
+    stats.update(posted=posted, failures=failures)
     log.info("%-32s %6s %5s  %s", "SOURCE", "FOUND", "NEW", "STATUS")
     for name, found, new, status in sorted(report):
         log.info("%-32s %6d %5d  %s", name, found, new, status)

@@ -2,3 +2,4 @@
 *.db
 *.lock
 __pycache__/
+sessions/

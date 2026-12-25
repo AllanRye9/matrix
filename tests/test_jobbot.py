@@ -19,7 +19,7 @@ from jobbot.sources import collect
 from jobbot.store import Store
 from jobbot.waha import Fatal, Waha
 
-STATE = {"sessions": [], "session": "WORKING", "image_status": 422, "sent": []}
+STATE = {"restarts": 0, "after_restart": "FAILED", "sessions": [], "session": "WORKING", "image_status": 422, "sent": []}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -52,6 +52,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404)
 
     def do_POST(self):
+        if self.path.endswith("/restart"):
+            STATE["restarts"] += 1
+            STATE["session"] = STATE["after_restart"]
+            self.reply(201, "{}")
+            return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/api/sendImage":
             self.reply(STATE["image_status"], '{"error":"nope"}')
@@ -116,14 +121,14 @@ class EndToEnd(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        STATE.update(session="WORKING", image_status=422, sent=[])
+        STATE.update(session="WORKING", image_status=422, sent=[], restarts=0, after_restart="FAILED")
         self.store = Store(":memory:")
         self.addCleanup(self.store.close)
         self.sources = [{"name": "T", "pages": [self.base + "/list"], "link_pattern": "^/jobs/"}]
 
     def go(self, sources=None):
         return run(sources or self.sources, Fetcher("t", delay=0), self.store,
-                   Waha(self.base, "1@newsletter"), 10, pause=(0, 0))
+                   Waha(self.base, "1@newsletter", restart_wait=0, poll=0), 10, pause=(0, 0))
 
     def test_rejected_image_falls_back_to_text_and_dedupes(self):
         self.assertEqual(self.go(), 0)
@@ -132,9 +137,26 @@ class EndToEnd(unittest.TestCase):
         self.go()
         self.assertEqual(len(STATE["sent"]), 2)
 
+    def test_mark_seen_then_nothing_posts(self):
+        run(self.sources, Fetcher("t", delay=0), self.store, None, 10, mark_seen=True)
+        self.go()
+        self.assertEqual(STATE["sent"], [])
+
     def test_stopped_session_sends_nothing(self):
         STATE["session"] = "FAILED"
         self.assertEqual(self.go(), 1)
+        self.assertEqual(STATE["sent"], [])
+
+    def test_failed_session_is_restarted_once(self):
+        STATE.update(session="FAILED", after_restart="WORKING")
+        self.assertEqual(self.go(), 0)
+        self.assertEqual((STATE["restarts"], len(STATE["sent"])), (1, 2))
+
+    def test_logged_out_session_asks_for_qr(self):
+        STATE.update(session="FAILED", after_restart="SCAN_QR_CODE")
+        with self.assertLogs("jobbot", "ERROR") as logs:
+            self.assertEqual(self.go(), 1)
+        self.assertIn("Scan the QR", "".join(logs.output))
         self.assertEqual(STATE["sent"], [])
 
     def test_robots_and_dead_source_do_not_stop_others(self):

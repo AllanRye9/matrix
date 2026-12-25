@@ -12,6 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from jobbot import history
 from jobbot.http import Fetcher
 from jobbot.runner import run
 from jobbot.store import Store
@@ -23,17 +24,19 @@ ROOT = Path(__file__).resolve().parent
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Post Ugandan job vacancies to a WhatsApp channel")
     ap.add_argument("--dry-run", action="store_true", help="print messages, post and record nothing")
+    ap.add_argument("--mark-seen", action="store_true",
+                    help="record everything currently listed without posting (first deployment)")
     ap.add_argument("--source", action="append", help="only sources whose name contains this")
     ap.add_argument("--limit", type=int, help="maximum posts this run")
     args = ap.parse_args(argv)
 
     load_dotenv(ROOT / ".env")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(message)s")
     log = logging.getLogger("jobbot")
 
     base = os.getenv("MY_WAHA_BASE_URL") or os.getenv("WAHA_BASE_URL") or ""
     chat = os.getenv("MY_CHANNEL_ID") or ""
-    if not args.dry_run and not (base and chat):
+    if not (args.dry_run or args.mark_seen) and not (base and chat):
         log.error("Set MY_WAHA_BASE_URL (or WAHA_BASE_URL) and MY_CHANNEL_ID")
         return 2
     try:
@@ -75,14 +78,27 @@ def main(argv=None) -> int:
         if db.exists():
             shutil.copy2(db, path)
     store = Store(str(path))
+    capture, stats, code = history.EventCapture(), {}, 1
+    log.addHandler(capture)
     try:
         fetcher = Fetcher(os.getenv("BOT_USER_AGENT") or "UgandaJobsBot/2.0")
-        waha = None if args.dry_run else Waha(
+        waha = None if args.dry_run or args.mark_seen else Waha(
             base, chat, os.getenv("WAHA_API_KEY") or "", (os.getenv("WAHA_SESSION") or "").strip(),
             (os.getenv("SEND_IMAGES") or "true").lower() not in ("0", "false", "no"))
-        return run(sources, fetcher, store, waha, limit, args.dry_run,
-                   os.getenv("RELIEFWEB_APPNAME") or "")
+        code = run(sources, fetcher, store, waha, limit, args.dry_run,
+                   os.getenv("RELIEFWEB_APPNAME") or "",
+                   mark_seen=args.mark_seen, stats=stats)
+        return code
+    except Exception:
+        log.exception("Run crashed")
+        raise
     finally:
+        log.removeHandler(capture)
+        if not (args.dry_run or args.mark_seen or args.source):
+            try:
+                history.record(db, exit_code=code, events=capture.events, **stats)
+            except Exception as exc:  # history must never break a run
+                log.warning("Could not save run history: %s", exc)
         store.close()
         scratch.cleanup()
         if lock:

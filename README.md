@@ -32,6 +32,12 @@ Sites that answer 401/403 or disallow the bot in robots.txt are skipped.
   send media; update the image. The bot falls back to text either way.
 - Images accepted but missing from the channel: set `SEND_IMAGES=false`.
 
+## Status page
+`python status_server.py` serves it and runs the bot on a schedule. Needs `STATUS_PASSWORD`.
+
+## Deployment
+See `DEPLOY_RAILWAY.md`.
+
 ## Tests
 ```bash
 python -m unittest discover -s tests -t .
