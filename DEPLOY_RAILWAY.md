@@ -108,7 +108,7 @@ After the next run, check the `jobbot` logs for the source table and `Done. Post
 A volume attaches to one service, so the `jobbot` service serves the page and runs the bot itself.
 
 1. `jobbot` > **Settings**: **remove the Cron Schedule**.
-2. **Custom Start Command**: `python status_server.py`
+2. Leave **Custom Start Command** empty. Setting `STATUS_PASSWORD` starts the status page.
 3. **Restart Policy**: `On Failure`.
 4. Add variables:
    ```
