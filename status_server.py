@@ -19,7 +19,7 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
-from jobbot import history
+from jobbot import history, switch
 
 ROOT = Path(__file__).resolve().parent
 KAMPALA = timezone(timedelta(hours=3))
@@ -66,16 +66,28 @@ def age_minutes(run: dict, now: datetime) -> float:
     return (now - datetime.fromisoformat(run["at"])).total_seconds() / 60
 
 
+def job_runs(runs: list) -> list:
+    return [r for r in runs if r.get("kind", "jobs") == "jobs"]
+
+
 def last_sources(runs: list) -> list:
     """A run that stops at the WhatsApp check never scrapes, so look further back."""
     return next((r["sources"] for r in runs if r.get("sources")), [])
 
 
-def find_issues(state: str, detail: str, runs: list, every: int, now: datetime) -> list:
-    """List of (severity, title, what to do)."""
+def find_issues(state: str, detail: str, runs: list, every: int, now: datetime,
+                piitrade: list = (), paused: tuple = ()) -> list:
+    """List of (severity, title, what to do). `runs` are job runs only."""
     issues = []
     if state != "WORKING":
         issues.append(("error", f"WhatsApp is {state}: {detail}", ADVICE.get(state, "Check WAHA logs.")))
+    if piitrade and piitrade[0].get("exit_code"):
+        issues.append(("error", "The last Piitrade listings run failed", "See recent errors below."))
+    for label, name in (("Job posting", switch.JOBS), ("Piitrade listings", switch.LISTINGS)):
+        if name in paused:
+            issues.append(("warn", f"{label} is paused", f"Set {name}=on to resume."))
+    if switch.JOBS in paused:
+        return issues
     if not runs:
         issues.append(("warn", "No runs recorded yet", "The first run appears here when it finishes."))
         return issues
@@ -122,13 +134,16 @@ tr:last-child td{border-bottom:0}td{overflow-wrap:anywhere}
 """
 
 
-def render(state: str, detail: str, runs: list, every: int, now: datetime) -> str:
+def render(state: str, detail: str, runs: list, every: int, now: datetime,
+           paused: tuple = ()) -> str:
     """Server-rendered HTML. Everything from logs and job sites is escaped."""
     e = lambda v: escape(str(v))
-    issues = find_issues(state, detail, runs, every, now)
+    jobs = job_runs(runs)
+    issues = find_issues(state, detail, jobs, every, now,
+                         [r for r in runs if r.get("kind") == "piitrade"], paused)
     cards = "".join(f'<div class="card {e(s)}"><strong>{e(t)}</strong><div class="mute">{e(a)}</div></div>'
                     for s, t, a in issues) or '<div class="card good"><strong>All systems working</strong></div>'
-    posted_24h = sum(r.get("posted", 0) for r in runs if age_minutes(r, now) <= 1440)
+    posted_24h = sum(r.get("posted", 0) for r in jobs if age_minutes(r, now) <= 1440)
 
     def table(heads, rows, empty):
         if not rows:
@@ -137,11 +152,12 @@ def render(state: str, detail: str, runs: list, every: int, now: datetime) -> st
         body = "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in row) + "</tr>" for row in rows)
         return f'<div class="scroll"><table><tr>{head}</tr>{body}</table></div>'
 
-    sources = sorted(last_sources(runs))
+    sources = sorted(last_sources(jobs))
     events = [(local(r["at"]), ev["level"], ev["message"]) for r in runs for ev in r.get("events", [])][:40]
-    history_rows = [(local(r["at"]), "Failed" if r.get("exit_code") else "OK",
+    history_rows = [(local(r["at"]), "Piitrade listings" if r.get("kind") == "piitrade" else "Jobs",
+                     "Failed" if r.get("exit_code") else "OK",
                      r.get("posted", 0), r.get("failures", 0)) for r in runs]
-    last = ago(age_minutes(runs[0], now)) if runs else "never"
+    last = ago(age_minutes(jobs[0], now)) if jobs else "never"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
 <title>Job bot status</title><style>{STYLE}</style></head><body><main>
@@ -151,7 +167,7 @@ def render(state: str, detail: str, runs: list, every: int, now: datetime) -> st
 <h2>Issues</h2>{cards}
 <h2>Sources, last scrape</h2>{table(["Source", "Found", "New", "Status"], sources, "No data yet.")}
 <h2>Recent errors and warnings</h2>{table(["Time", "Level", "Message"], events, "None.")}
-<h2>Recent runs</h2>{table(["Time", "Result", "Posted", "Failures"], history_rows, "No runs yet.")}
+<h2>Recent runs</h2>{table(["Time", "Type", "Result", "Posted", "Failures"], history_rows, "No runs yet.")}
 </main></body></html>"""
 
 
@@ -197,7 +213,9 @@ def make_handler(password: str, every: int):
                 if time.monotonic() - cache["at"] > 30:
                     cache.update(at=time.monotonic(), value=waha_status())
             state, detail = cache["value"]
-            page = render(state, detail, history.recent(db_path(), 30), every, datetime.now(timezone.utc))
+            paused = tuple(n for n in (switch.JOBS, switch.LISTINGS) if not switch.is_on(n))
+            page = render(state, detail, history.recent(db_path(), 30), every,
+                          datetime.now(timezone.utc), paused)
             self.send(200, page, "text/html")
 
     return Handler
@@ -209,23 +227,44 @@ def in_hours(spec: str, now: datetime) -> bool:
     return start <= now.astimezone(KAMPALA).hour <= end
 
 
+BOTS = (("jobs", switch.JOBS, "job_poster.py", 1800),
+        ("piitrade", switch.LISTINGS, "piitrade_status.py", 900))
+
+
+def last_run(kind: str):
+    return next((r for r in history.recent(db_path(), history.KEEP)
+                 if r.get("kind", "jobs") == kind), None)
+
+
+def tick(every: int, hours: str, attempted: dict, now: datetime) -> None:
+    """Start whichever bot is switched on and due. Each keeps its own timetable."""
+    for kind, name, script, timeout in BOTS:
+        if not switch.is_on(name):
+            attempted.pop(kind, None)  # run promptly once switched back on
+            continue
+        before = last_run(kind)
+        due = not before or age_minutes(before, now) >= every
+        if kind in attempted:
+            due = due and time.monotonic() - attempted[kind] >= every * 60
+        if not (due and in_hours(hours, now)):
+            continue
+        attempted[kind] = time.monotonic()
+        try:
+            code = subprocess.run([sys.executable, str(ROOT / script)], timeout=timeout).returncode
+        except (subprocess.TimeoutExpired, OSError):
+            log.exception("%s did not finish", script)
+            code = 1
+        after = last_run(kind)
+        if code and (not after or (before and after["at"] == before["at"])):
+            history.record(db_path(), kind=kind, exit_code=code, events=[
+                {"level": "ERROR", "message": f"{script} exited early. Check the service logs."}])
+
+
 def scheduler(every: int, hours: str) -> None:
-    attempted = None
+    attempted: dict = {}
     while True:
         try:
-            now = datetime.now(timezone.utc)
-            runs = history.recent(db_path(), 1)
-            due = not runs or age_minutes(runs[0], now) >= every
-            if attempted is not None:
-                due = due and time.monotonic() - attempted >= every * 60
-            if due and in_hours(hours, now):
-                attempted = time.monotonic()
-                code = subprocess.run([sys.executable, str(ROOT / "job_poster.py")],
-                                      timeout=1800).returncode
-                latest = history.recent(db_path(), 1)
-                if code and (not latest or latest[0]["at"] == (runs[0]["at"] if runs else None)):
-                    history.record(db_path(), exit_code=code, events=[
-                        {"level": "ERROR", "message": "Bot exited early. Check the service logs."}])
+            tick(every, hours, attempted, datetime.now(timezone.utc))
         except Exception:
             log.exception("Scheduled run failed")
         time.sleep(30)

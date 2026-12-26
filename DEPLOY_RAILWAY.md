@@ -141,3 +141,25 @@ The page cannot report its own outage. Point an uptime monitor at `/health` for 
 ## Updating
 `git push` redeploys `jobbot`. To update WAHA, redeploy the `waha` service; for stability,
 pin a version tag instead of the moving one.
+
+## On/off switches
+Add both to the `jobbot` variables. Nothing is posted until a switch is `on`.
+
+| Variable | Controls |
+|---|---|
+| `PIITRADE_JOB_POSTING` | Job posts (`job_poster.py`) |
+| `PIITRADE_STATUS` | Piitrade listing posts (`piitrade_status.py`) |
+
+Use `on` or `off`. Changing a variable on Railway applies after the redeploy. When running
+locally, edits to `.env` apply within 30 seconds. `--dry-run` works even when paused.
+
+## Piitrade listings on the channel
+Posts new listings from the Piitrade homepage, with photo, to `MY_CHANNEL_ID`.
+
+1. Preview from a shell in `jobbot`: `python piitrade_status.py --dry-run`
+2. Set `PIITRADE_STATUS=on`.
+3. Send one: `python piitrade_status.py --limit 1`, then check the channel.
+
+Limits: `PIITRADE_MAX_PER_RUN=2`, `PIITRADE_MAX_PER_DAY=6`. Each listing is posted once.
+If photos never appear, `SEND_IMAGES=false` sends the text and link only.
+Without the status page, give `python piitrade_status.py` its own cron schedule.

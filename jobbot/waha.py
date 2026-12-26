@@ -32,7 +32,7 @@ def format_message(job: Job) -> str:
     if job.deadline:
         lines.append(f"⏳ Deadline: {job.deadline:%d %b %Y}")
     lines += [f"🔗 Apply: {job.url}", f"🌐 Source: {job.source}",
-              "⚠️ Never pay to apply for a job & Share to someone in need."]
+              "⚠️ Never pay to apply for a job."]
     return "\n".join(lines)
 
 
@@ -124,6 +124,14 @@ class Waha:
         listing = ", ".join(f"{name} ({status})" for name, status in found.items())
         raise Fatal(f"Session '{self.session_name}' not found. Available: {listing}. "
                     "Set WAHA_SESSION in .env to a WORKING one.")
+
+    def post_photo(self, jpeg_base64: str, caption: str) -> None:
+        """Send a listing photo to the channel, or only the caption if images are off."""
+        if not self.send_images:
+            self._send("sendText", {"text": caption})
+            return
+        self._send("sendImage", {"caption": caption, "file": {
+            "mimetype": "image/jpeg", "filename": "listing.jpg", "data": jpeg_base64}})
 
     def _send(self, endpoint: str, payload: dict) -> None:
         payload = {"session": self.session_name, "chatId": self.chat_id, **payload}

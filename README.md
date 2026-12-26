@@ -42,3 +42,7 @@ See `DEPLOY_RAILWAY.md`.
 ```bash
 python -m unittest discover -s tests -t .
 ```
+
+## Switches and Piitrade listings
+`PIITRADE_JOB_POSTING=on` enables job posts and `PIITRADE_STATUS=on` enables listing posts to the
+channel. Unset or `off` pauses them. `python piitrade_status.py --dry-run` previews listings.

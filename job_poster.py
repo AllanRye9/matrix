@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from jobbot import history
+from jobbot import history, switch
 from jobbot.http import Fetcher
 from jobbot.runner import run
 from jobbot.store import Store
@@ -34,6 +34,9 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(message)s")
     log = logging.getLogger("jobbot")
 
+    if not (args.dry_run or args.mark_seen) and not switch.is_on(switch.JOBS):
+        log.info("Job posting is paused. Set %s=on to resume.", switch.JOBS)
+        return 0
     base = os.getenv("MY_WAHA_BASE_URL") or os.getenv("WAHA_BASE_URL") or ""
     chat = os.getenv("MY_CHANNEL_ID") or ""
     if not (args.dry_run or args.mark_seen) and not (base and chat):
