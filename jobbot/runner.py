@@ -3,8 +3,10 @@ from __future__ import annotations
 import logging
 import random
 import time
+from collections import Counter, deque
 from itertools import zip_longest
 
+from .districts import district_of
 from .extract import UGANDA_RE, enrich
 from .http import Fetcher
 from .models import Job
@@ -16,7 +18,8 @@ log = logging.getLogger("jobbot")
 
 
 def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
-        dry_run: bool = False, reliefweb_appname: str = "", pause=(3.0, 8.0), mark_seen: bool = False, stats: dict | None = None) -> int:
+        dry_run: bool = False, reliefweb_appname: str = "", pause=(3.0, 8.0), mark_seen: bool = False, stats: dict | None = None,
+        district_cap: int = 0) -> int:
     """Returns a process exit code."""
     if not (dry_run or mark_seen):
         try:
@@ -45,13 +48,23 @@ def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
         log.info("Marked %d current job(s) as seen; nothing posted.", len(queue))
         return 0
     posted = failures = streak = 0
-    for source, job in queue:
-        if posted >= limit:
+    cap = district_cap or max(1, limit // 3)
+    per_district, deferred, scanned, drained = Counter(), [], 0, False
+    pending = deque((source, job, False) for source, job in queue)
+    while posted < limit:
+        # Held-back jobs fill the gap once the queue ends or enough pages were checked.
+        if deferred and (not pending or (scanned >= limit * 4 and not drained)):
+            pending.extendleft(reversed(deferred))
+            deferred, drained = [], True
+        if not pending:
             break
+        source, job, held = pending.popleft()
+        scanned += 1
         suspicious = False
-        if job.detail_page:
+        if job.detail_page and not held:
             try:
-                job, suspicious = enrich(job, fetcher.get(job.url).text)
+                job, suspicious = enrich(job, fetcher.get(job.url).text,
+                                         source.get("title_from_h1", False))
             except Exception as exc:
                 log.warning("[%s] Details unavailable for %s: %s", job.source, job.url, exc)
         if job.expired() or store.seen(job):
@@ -63,11 +76,17 @@ def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
             if not dry_run:
                 store.save(job, "suspicious")
             continue
-        if source.get("require_uganda") and not UGANDA_RE.search(f"{job.title} {job.location}"):
+        job.district = job.district or district_of(job.title, job.location, job.company)
+        if source.get("require_uganda") and not (
+                job.district or UGANDA_RE.search(f"{job.title} {job.location}")):
+            continue
+        if not held and not drained and job.district and per_district[job.district] >= cap:
+            deferred.append((source, job, True))
             continue
         if dry_run:
             print(format_message(job), end="\n\n")
             posted += 1
+            per_district[job.district] += 1
             continue
         try:
             waha.post(job)
@@ -86,6 +105,7 @@ def run(sources: list, fetcher: Fetcher, store: Store, waha, limit: int,
             break
         else:
             store.save(job)
+            per_district[job.district] += 1
             posted += 1
             streak = 0
             log.info("[%s] Posted: %s", job.source, job.title)

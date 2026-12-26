@@ -5,7 +5,7 @@
    "link_pattern": "^/jobs/(?!page/)[^/]+/?$"},
 
   {"name": "BrighterMonday Uganda",
-   "pages": ["https://www.brightermonday.co.ug/jobs", "https://www.brightermonday.co.ug/jobs?page=2"],
+   "pages": ["https://www.brightermonday.co.ug/jobs", "https://www.brightermonday.co.ug/jobs?page=2", "https://www.brightermonday.co.ug/jobs/ngo-npo-charity"],
    "link_pattern": "^/listings/[^/]+/?$"},
 
   {"name": "Fuzu Uganda",
@@ -13,13 +13,38 @@
    "link_pattern": "^/uganda/jobs/[^/]+/?$"},
 
   {"name": "Great Uganda Jobs",
-   "pages": ["https://www.greatugandajobs.com/"],
+   "pages": ["https://www.greatugandajobs.com/", "https://www.greatugandajobs.com/jobs/"],
    "link_pattern": "^/jobs/job-detail/job-"},
 
   {"name": "The Ugandan Jobline",
    "pages": ["https://theugandanjobline.com/"],
    "link_pattern": "^/20\\d\\d/\\d\\d/[^/]+\\.html$",
    "note": "Returned 403 to the old script. If it still refuses, ask the site for permission or a feed."},
+
+  {"name": "GeezJobs Uganda",
+   "pages": ["https://ug.geezjobs.com/"],
+   "link_pattern": "^/job-detail/[^/]+/?$",
+   "title_from_h1": true},
+
+  {"name": "Development Careers (NGO/UN)",
+   "pages": ["https://www.developmentcareers.org/location/jobs-in-uganda"],
+   "link_pattern": "^/jobs/[^/]+/?$",
+   "title_from_h1": true},
+
+  {"name": "Work.co.ug",
+   "pages": ["https://work.co.ug/jobs"],
+   "link_pattern": "^/jobs/[^/]+-[0-9a-f]{6}/?$",
+   "title_from_h1": true},
+
+  {"name": "NextRoleHub",
+   "pages": ["https://nextrolehub.com/"],
+   "link_pattern": "^/job/[^/]+/?$",
+   "title_from_h1": true},
+
+  {"name": "Riyow Jobs (district governments)",
+   "feeds": ["https://www.riyowjobsug.com/feeds/posts/default?alt=rss"],
+   "pages": ["https://www.riyowjobsug.com/"],
+   "link_pattern": "^/20\\d\\d/\\d\\d/[^/]+\\.html$"},
 
   {"name": "Public Service Commission",
    "type": "table",

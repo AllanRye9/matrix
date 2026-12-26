@@ -90,7 +90,8 @@ def main(argv=None) -> int:
             (os.getenv("SEND_IMAGES") or "true").lower() not in ("0", "false", "no"))
         code = run(sources, fetcher, store, waha, limit, args.dry_run,
                    os.getenv("RELIEFWEB_APPNAME") or "",
-                   mark_seen=args.mark_seen, stats=stats)
+                   mark_seen=args.mark_seen, stats=stats,
+                   district_cap=int(os.getenv("MY_MAX_PER_DISTRICT") or 0))
         return code
     except Exception:
         log.exception("Run crashed")

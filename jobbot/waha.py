@@ -28,11 +28,13 @@ def format_message(job: Job) -> str:
     lines = [f"📢 *New Job: {job.title.replace('*', '')}*"]
     if job.company:
         lines.append(f"🏢 Company: {job.company}")
-    lines.append(f"📍 Location: {job.location or 'Uganda'}")
+    lines.append(f"📍 District: {job.district}" if job.district else
+              f"📍 Location: {job.location or 'Uganda'}")
     if job.deadline:
         lines.append(f"⏳ Deadline: {job.deadline:%d %b %Y}")
     lines += [f"🔗 Apply: {job.url}", f"🌐 Source: {job.source}",
-              "⚠️ Never pay to apply for a job."]
+              "⚠️ Never pay to apply for a job.",
+              "🤝 Please share with someone who needs it."]
     return "\n".join(lines)
 
 

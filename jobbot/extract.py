@@ -10,6 +10,7 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
+from .districts import district_of
 from .models import Job, canonical_url, clean
 
 UGANDA_RE = re.compile(
@@ -23,6 +24,7 @@ GENERIC_LINK_TEXT = {"", "apply", "apply now", "read more", "view", "view job", 
 def split_title(title: str) -> tuple[str, str]:
     """'Driver at BRAC' / 'Driver Jobs – BRAC' -> (role, company)."""
     title = clean(title)
+    title = re.sub(r"\s*\|\s*(?:deadline|closing date|apply by)\b.*$", "", title, flags=re.I)
     # A dash only separates the company in the "Role Jobs – Company" form.
     for pattern in (r"^(.+?\bJobs?)\s+[–—-]\s+(.+)$", r"^(.+)\s+(?:job\s+)?at\s+(.+)$"):
         m = re.match(pattern, title, re.I)
@@ -81,6 +83,7 @@ def parse_listing(html: str, page_url: str, source: str, link_pattern: str) -> l
             continue
         heading = a.find(["h1", "h2", "h3", "h4", "p"])
         title = clean((heading or a).get_text(" ", strip=True)) or clean(a.get("title"))
+        title = re.sub(r"^view details\s*[–—-]\s*", "", title, flags=re.I)
         if title.lower() in GENERIC_LINK_TEXT:
             title = clean(a.get("title"))
         key = canonical_url(url)
@@ -162,9 +165,14 @@ def looks_like_fee_scam(text: str) -> bool:
     return any(demand.search(s) and not negated.search(s) for s in re.split(r"(?<=[.!?\n])\s+", text))
 
 
-def enrich(job: Job, html: str) -> tuple[Job, bool]:
+def enrich(job: Job, html: str, title_from_h1: bool = False) -> tuple[Job, bool]:
     """Fill gaps from schema.org JobPosting and OpenGraph tags. Returns (job, is_suspicious)."""
     soup = BeautifulSoup(html, "html.parser")
+    heading = soup.find("h1") if title_from_h1 else None
+    if heading:  # listing cards on these sites run many fields together
+        role, company = split_title(heading.get_text(" ", strip=True))
+        if 4 <= len(role) <= 200:
+            job.title, job.company = role, company or job.company
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
             data = json.loads(tag.string or "", strict=False)
@@ -190,6 +198,9 @@ def enrich(job: Job, html: str) -> tuple[Job, bool]:
         m = re.search(r"(?:deadline|closing date|apply by)\s*(?:of this job)?\s*[:\-]?\s*(?:\w+day,?\s+)?"
                       r"(\d{1,2}(?:st|nd|rd|th)?[\s\-/]\w+[\s\-/]\d{4})", soup.get_text(" "), re.I)
         job.deadline = parse_date(m.group(1)) if m else None
+    station = re.search(r"(?:duty station|work ?station|job location|location)\s*[:\-]\s*([^\n|•]{2,60})",
+                        soup.get_text("\n"), re.I)
+    job.district = district_of(job.title, station.group(1) if station else "", job.location, job.company)
     meta = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name": "twitter:image"})
     if meta and meta.get("content"):
         image = urljoin(job.url, meta["content"].strip())

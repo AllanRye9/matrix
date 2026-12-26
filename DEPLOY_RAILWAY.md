@@ -160,6 +160,6 @@ Posts new listings from the Piitrade homepage, with photo, to `MY_CHANNEL_ID`.
 2. Set `PIITRADE_STATUS=on`.
 3. Send one: `python piitrade_status.py --limit 1`, then check the channel.
 
-Limits: `PIITRADE_MAX_PER_RUN=2`, `PIITRADE_MAX_PER_DAY=6`. Each listing is posted once.
+Defaults: one listing with each job run (`PIITRADE_MAX_PER_RUN=1`), at most `PIITRADE_MAX_PER_DAY=8`. Each listing is posted once.
 If photos never appear, `SEND_IMAGES=false` sends the text and link only.
-Without the status page, give `python piitrade_status.py` its own cron schedule.
+Without the status page, the cron run posts jobs and then the listing.

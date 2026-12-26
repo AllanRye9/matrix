@@ -28,6 +28,7 @@ class Job:
     url: str
     company: str = ""
     location: str = ""
+    district: str = ""
     deadline: Optional[date] = None
     image_url: Optional[str] = None
     detail_page: bool = True  # False when url is a shared listing page

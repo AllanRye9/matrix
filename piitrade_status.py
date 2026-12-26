@@ -37,8 +37,8 @@ def main(argv=None) -> int:
         log.error("Set MY_WAHA_BASE_URL (or WAHA_BASE_URL) and MY_CHANNEL_ID")
         return 2
     try:
-        per_run = args.limit if args.limit is not None else int(os.getenv("PIITRADE_MAX_PER_RUN") or 2)
-        per_day = int(os.getenv("PIITRADE_MAX_PER_DAY") or 6)
+        per_run = args.limit if args.limit is not None else int(os.getenv("PIITRADE_MAX_PER_RUN") or 1)
+        per_day = int(os.getenv("PIITRADE_MAX_PER_DAY") or 8)
         if per_run < 1 or per_day < 1:
             raise ValueError
     except ValueError:
