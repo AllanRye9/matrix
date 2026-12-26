@@ -32,7 +32,7 @@ def format_message(job: Job) -> str:
     if job.deadline:
         lines.append(f"⏳ Deadline: {job.deadline:%d %b %Y}")
     lines += [f"🔗 Apply: {job.url}", f"🌐 Source: {job.source}",
-              "⚠️ Never pay to apply for a job."]
+              "⚠️ Never pay to apply for a job & Share to help someone in need."]
     return "\n".join(lines)
 
 
